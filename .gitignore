@@ -1,0 +1,15 @@
+node_modules/
+dist/
+target/
+node_modules/
+dist/
+output/
+tmp/
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+apps/desktop/src-tauri/target/
+apps/desktop/releases/*
+!apps/desktop/releases/*.exe
