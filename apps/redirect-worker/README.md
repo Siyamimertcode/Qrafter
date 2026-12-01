@@ -25,7 +25,7 @@ The `workers.dev` endpoint is suitable for prototyping and hobby use. Cloudflare
 - `DELETE /api/links/:code` permanently removes the remote link.
 - `GET` and `HEAD /r/:code` update the total request counter and return HTTP 302.
 
-The Worker never renders a branded interstitial, so the browser goes straight to the destination after resolving the QR. Scan totals measure HTTP redirect requests; they are not unique-human counts, and preview bots or automated scanners can contribute.
+The Worker never renders a branded interstitial, so the browser goes straight to the destination after resolving the QR. Scan totals measure HTTP redirect requests; they are not unique-human counts, and preview bots or automated scanners can contribute. Keyed daily rate-limit digests are automatically deleted after seven days.
 
 ## Local development
 
@@ -37,4 +37,4 @@ npx wrangler secret put RATE_LIMIT_SECRET --local
 npm run dev
 ```
 
-The service exposes no user profile information. D1 stores only the short code, current destination, edit-token digest, aggregate scan counter, creation time and keyed daily rate-limit digest.
+The service exposes no user profile information. D1 stores only the short code, current destination, edit-token digest, aggregate scan counter, creation time and short-lived keyed daily rate-limit digest.

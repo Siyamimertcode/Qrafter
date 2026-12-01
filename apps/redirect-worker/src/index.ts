@@ -197,4 +197,9 @@ export default {
     }
     return new Response("Not found", { status: 404 });
   },
+  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    await env.LINKS.prepare(
+      "DELETE FROM creation_limits WHERE day < date('now', '-7 days')",
+    ).run();
+  },
 };
