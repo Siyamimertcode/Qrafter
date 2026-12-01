@@ -13,3 +13,4 @@ tmp/
 apps/desktop/src-tauri/target/
 apps/desktop/releases/*
 !apps/desktop/releases/*.exe
+apps/redirect-worker/.wrangler/
