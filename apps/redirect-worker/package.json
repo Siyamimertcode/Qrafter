@@ -12,7 +12,8 @@
     "db:remote": "wrangler d1 migrations apply qrafter-links --remote"
   },
   "devDependencies": {
-    "wrangler": "^4.169.1",
-    "typescript": "^5.8.0"
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "typescript": "^5.8.0",
+    "wrangler": "^4.169.1"
   }
 }
