@@ -106,9 +106,13 @@ async function authorize(request: Request, env: Env, code: string) {
 }
 
 async function createLink(request: Request, env: Env): Promise<Response> {
-  const body = await readJson<{ target?: unknown }>(request, 4096);
+  const body = await readJson<{ target?: unknown; code?: unknown }>(request, 4096);
   if (!body) return json({ error: "JSON gövdesi okunamadı veya istek çok büyük." }, 400);
   if (!validTarget(body.target)) return json({ error: "Geçerli bir http/https hedefi girin." }, 400);
+  if (body.code !== undefined &&
+    (typeof body.code !== "string" || !/^[A-Za-z0-9_-]{8,24}$/.test(body.code))) {
+    return json({ error: "QR adresi geçersiz." }, 400);
+  }
 
   // Anonymous installs are limited to 10 new links per IP per day. Only a keyed
   // digest is stored, so the service never retains the raw client IP address.
@@ -127,16 +131,17 @@ async function createLink(request: Request, env: Env): Promise<Response> {
     .first<{ created: number }>();
   if (!quota) return json({ error: "Bugün yeni QR oluşturma sınırına ulaşıldı." }, 429);
 
-  const code = newSecret(9);
+  const code = body.code ?? newSecret(9);
   const editToken = newSecret(32);
   const editHash = await digest(env.API_SECRET, editToken);
   const createdAt = new Date().toISOString();
-  await env.LINKS.prepare(
-    "INSERT INTO links (code, target, edit_hash, scans, created_at) VALUES (?1, ?2, ?3, 0, ?4)",
+  const created = await env.LINKS.prepare(
+    "INSERT OR IGNORE INTO links (code, target, edit_hash, scans, created_at) VALUES (?1, ?2, ?3, 0, ?4)",
   )
     .bind(code, body.target, editHash, createdAt)
     .run();
-  return json({ code, payload: `${new URL(request.url).origin}/r/${code}`, editToken, scans: 0, createdAt }, 201);
+  if (!created.meta.changes) return json({ error: "Bu QR adresi kullanılıyor; yeni bir ad deneyin." }, 409);
+  return json({ code, payload: `${new URL(request.url).origin}/${code}`, editToken, scans: 0, createdAt }, 201);
 }
 
 export default {
@@ -145,7 +150,7 @@ export default {
     if (url.pathname === "/health" && request.method === "GET") return json({ status: "ok" });
     if (url.pathname === "/api/links" && request.method === "POST") return createLink(request, env);
 
-    const redirectMatch = url.pathname.match(/^\/r\/([A-Za-z0-9_-]{8,24})\/?$/);
+    const redirectMatch = url.pathname.match(/^\/(?:r\/)?([A-Za-z0-9_-]{8,24})\/?$/);
     if (redirectMatch && (request.method === "GET" || request.method === "HEAD")) {
       const code = redirectMatch[1];
       const result = await env.LINKS.prepare(

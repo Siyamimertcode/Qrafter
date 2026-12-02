@@ -4,6 +4,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import brandLogo from "./assets/qrafter-logo.png";
+import { createPreviewSuffix, dynamicCode, dynamicPreviewUrl } from "./dynamic-link";
 import {
   contrastRatio,
   defaultDesign,
@@ -277,6 +278,7 @@ function App() {
   const [title, setTitle] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
   const [target, setTarget] = useState("");
+  const [previewSuffix, setPreviewSuffix] = useState(createPreviewSuffix);
   const [design, setDesign] = useState<QrDesign>(() => ({
     ...defaultDesign,
     ...loadPreferences(),
@@ -347,14 +349,19 @@ function App() {
     () => staticPayload(qrType, fields),
     [qrType, fields],
   );
+  const dynamicPreview =
+    data.hosting?.owner === "Qrafter" && title.trim()
+      ? dynamicPreviewUrl(data.hosting.baseUrl, title, previewSuffix)
+      : "";
+  const previewPayload = kind === "dynamic" ? dynamicPreview : payload;
   const moduleCount = useMemo(() => {
-    if (!payload || kind !== "static") return null;
+    if (!previewPayload) return null;
     try {
-      return 4 * qrVersion(payload, design.density) + 17;
+      return 4 * qrVersion(previewPayload, design.density) + 17;
     } catch {
       return null;
     }
-  }, [payload, kind, design.density]);
+  }, [previewPayload, design.density]);
   const weakContrast = [
     design.foreground,
     design.cornerOuter,
@@ -419,7 +426,7 @@ function App() {
       );
       return;
     }
-    if (kind === "static" && moduleCount === null) {
+    if (moduleCount === null && (kind === "static" || data.hosting?.owner === "Qrafter")) {
       setError("İçerik QR kapasitesini aşıyor. Daha kısa bir içerik girin.");
       return;
     }
@@ -432,12 +439,17 @@ function App() {
             qrType: kind === "dynamic" ? "url" : qrType,
             payload: kind === "static" ? payload : "",
             target: kind === "dynamic" ? target : null,
+            previewCode:
+              kind === "dynamic" && data.hosting?.owner === "Qrafter"
+                ? dynamicCode(title, previewSuffix)
+                : null,
             design,
           },
         });
         setTitle("");
         setFields({});
         setTarget("");
+        setPreviewSuffix(createPreviewSuffix());
         setDesign({ ...defaultDesign, ...preferences });
         setSelected(id);
         setView("library");
@@ -883,8 +895,8 @@ function App() {
                     <div className="inline-info">
                       <CircleHelp size={19} />
                       <span>
-                        Dinamik QR için sana ait bir GitHub Pages adresi
-                        gerekir. Kurulum bir kez yapılır.
+                        Qrafter, QR adresini senin için hazırlar. Bu ekranda
+                        gördüğün adres, kod oluşturulduğunda etkinleşir.
                       </span>
                     </div>
                   )}
@@ -1101,7 +1113,7 @@ function App() {
                     {moduleCount
                       ? `Bu içerik için ${moduleCount} × ${moduleCount} noktalı matris.`
                       : kind === "dynamic"
-                        ? "Dinamik QR’nin boyutu oluşturulduktan sonra görünür."
+                        ? "QR adını yazınca gerçek matris boyutu görünür."
                         : "İçerik girince gerçek matris boyutu görünür."}{" "}
                     Uzun içerikler daha yoğun bir QR gerektirebilir.
                   </p>
@@ -1288,14 +1300,14 @@ function App() {
                     <span className="preview-dot" />
                   </div>
                   <div className="preview-stage">
-                    {kind === "static" && payload ? (
-                      <QrArtwork value={payload} design={design} />
+                    {previewPayload ? (
+                      <QrArtwork value={previewPayload} design={design} />
                     ) : (
                       <div className="preview-placeholder">
                         <QrCode size={88} strokeWidth={0.8} />
                         <span>
                           {kind === "dynamic"
-                            ? "QR, sabit adresi oluşturulduğunda gösterilir"
+                            ? "QR adını yazınca kodun burada görünür"
                             : "İçerik girdikçe QR burada görünür"}
                         </span>
                       </div>
@@ -1309,12 +1321,19 @@ function App() {
                         : "Statik · Kalıcı içerik"}
                     </span>
                   </div>
+                  {kind === "dynamic" && dynamicPreview && (
+                    <div className="preview-address">
+                      <span>QR’da yer alacak adres</span>
+                      <code>{dynamicPreview}</code>
+                      <small>Oluşturana kadar bu adres etkin değildir.</small>
+                    </div>
+                  )}
                 </div>
                 <div className="preview-tip">
                   <ShieldCheck size={18} />
                   <p>
                     Statik QR kodlar uygulama silinse bile çalışır. Dinamik
-                    QR’lar ise GitHub Pages yayınına bağlıdır.
+                    QR’lar Qrafter yönlendirme hizmetine ve internete bağlıdır.
                   </p>
                 </div>
               </aside>

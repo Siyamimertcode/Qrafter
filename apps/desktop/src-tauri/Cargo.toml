@@ -1,6 +1,6 @@
 [package]
 name = "qrafter"
-version = "0.5.0"
+version = "0.6.0"
 description = "Local-first QR studio for Windows"
 authors = ["Qrafter"]
 edition = "2024"

@@ -9,6 +9,7 @@ use tauri::{Manager, State};
 use url::Url;
 
 const REDIRECT_SERVICE_URL: Option<&str> = option_env!("QRAFTER_REDIRECT_URL");
+const LEGACY_REDIRECT_SERVICE_URL: &str = "https://qrafter-redirect.siyamimerta.workers.dev";
 
 struct Database(Mutex<Connection>);
 type Result<T> = std::result::Result<T, String>;
@@ -125,6 +126,7 @@ struct NewQr {
     qr_type: String,
     payload: String,
     target: Option<String>,
+    preview_code: Option<String>,
     design: QrDesign,
 }
 
@@ -152,6 +154,12 @@ fn redirect_service_url() -> Result<Url> {
     url.set_query(None);
     url.set_fragment(None);
     Ok(url)
+}
+fn is_worker_link(payload: &str) -> bool {
+    [REDIRECT_SERVICE_URL, Some(LEGACY_REDIRECT_SERVICE_URL)]
+        .into_iter()
+        .flatten()
+        .any(|service| payload.starts_with(&format!("{}/", service.trim_end_matches('/'))))
 }
 fn worker_api(
     method: Method,
@@ -299,7 +307,7 @@ fn create_qr(s: State<'_, Database>, input: NewQr) -> Result<String> {
             Method::POST,
             "/api/links",
             None,
-            Some(serde_json::json!({"target":input.target})),
+            Some(serde_json::json!({"target":input.target,"code":input.preview_code})),
         )?;
         let code = result["code"]
             .as_str()
@@ -369,10 +377,7 @@ fn update_target(s: State<'_, Database>, id: String, target: String) -> Result<(
     let (kind, payload, code, old): (String, String, Option<String>, String) = db(&s)?
         .query_row("SELECT kind,payload,short_code,target FROM qr_codes WHERE id=?1 AND deleted_at IS NULL", [&id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))
         .map_err(|_| "QR bulunamadı.".to_string())?;
-    if kind == "dynamic"
-        && REDIRECT_SERVICE_URL.is_some()
-        && payload.starts_with(redirect_service_url()?.as_str())
-    {
+    if kind == "dynamic" && REDIRECT_SERVICE_URL.is_some() && is_worker_link(&payload) {
         let code = code.ok_or("Dinamik QR kodu bulunamadı.")?;
         let token = link_credential(&code)?
             .get_password()
@@ -466,10 +471,7 @@ fn delete_qr_permanently(s: State<'_, Database>, id: String) -> Result<()> {
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .map_err(|_| "Çöp kutusunda QR bulunamadı.".to_string())?;
-    if kind == "dynamic"
-        && REDIRECT_SERVICE_URL.is_some()
-        && payload.starts_with(redirect_service_url()?.as_str())
-    {
+    if kind == "dynamic" && REDIRECT_SERVICE_URL.is_some() && is_worker_link(&payload) {
         let code = code.as_deref().ok_or("Dinamik QR kodu bulunamadı.")?;
         let token = link_credential(code)?
             .get_password()
@@ -659,8 +661,8 @@ fn publish_qr(s: State<'_, Database>, id: String) -> Result<()> {
         let (code,target,payload):(String,String,String)=c.query_row("SELECT short_code,target,payload FROM qr_codes WHERE id=?1 AND kind='dynamic' AND deleted_at IS NULL",[&id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).map_err(|_|"Dinamik QR bulunamadı.".to_string())?;
         (code, target, payload)
     };
-    if let Some(service) = REDIRECT_SERVICE_URL {
-        if payload.starts_with(service.trim_end_matches('/')) {
+    if REDIRECT_SERVICE_URL.is_some() {
+        if is_worker_link(&payload) {
             db(&s)?
                 .execute("UPDATE qr_codes SET status='published' WHERE id=?1", [&id])
                 .map_err(err)?;
@@ -704,9 +706,7 @@ fn check_publication(s: State<'_, Database>, id: String) -> Result<bool> {
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .map_err(err)?;
-    if REDIRECT_SERVICE_URL
-        .is_some_and(|service| payload.starts_with(service.trim_end_matches('/')))
-    {
+    if REDIRECT_SERVICE_URL.is_some() && is_worker_link(&payload) {
         let code: String = db(&s)?
             .query_row("SELECT short_code FROM qr_codes WHERE id=?1", [&id], |r| {
                 r.get(0)
@@ -749,10 +749,7 @@ fn get_scan_count(s: State<'_, Database>, id: String) -> Result<Option<u64>> {
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .map_err(|_| "QR bulunamadı.".to_string())?;
-    if kind != "dynamic"
-        || REDIRECT_SERVICE_URL.is_none()
-        || !payload.starts_with(redirect_service_url()?.as_str())
-    {
+    if kind != "dynamic" || REDIRECT_SERVICE_URL.is_none() || !is_worker_link(&payload) {
         return Ok(None);
     }
     let code = code.ok_or("Dinamik QR kodu bulunamadı.")?;
@@ -874,6 +871,18 @@ mod tests {
         assert!(valid_url("javascript:alert(1)").is_err());
         assert!(valid_url("data:text/html,evil").is_err());
         assert!(valid_url("https://").is_err());
+    }
+    #[test]
+    fn recognizes_old_worker_links_after_domain_change() {
+        assert!(is_worker_link(
+            "https://qrafter-redirect.siyamimerta.workers.dev/r/oldcode123"
+        ));
+        if let Some(base) = REDIRECT_SERVICE_URL {
+            assert!(is_worker_link(&format!("{base}/pati-newcode123")));
+        }
+        assert!(!is_worker_link(
+            "https://qrafter-redirect.siyamimerta.workers.dev.evil/r/fake"
+        ));
     }
     #[test]
     fn redirect_target_cannot_break_out_of_html_or_script() {

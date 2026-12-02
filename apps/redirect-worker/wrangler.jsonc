@@ -4,6 +4,7 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
+  "routes": [{ "pattern": "qrafter.atak-studios.com", "custom_domain": true }],
   "observability": { "enabled": true },
   "triggers": { "crons": ["0 3 * * *"] },
   "d1_databases": [
