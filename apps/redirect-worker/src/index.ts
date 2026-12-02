@@ -140,7 +140,7 @@ async function createLink(request: Request, env: Env): Promise<Response> {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, context: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") return json({ status: "ok" });
     if (url.pathname === "/api/links" && request.method === "POST") return createLink(request, env);
@@ -149,11 +149,18 @@ export default {
     if (redirectMatch && (request.method === "GET" || request.method === "HEAD")) {
       const code = redirectMatch[1];
       const result = await env.LINKS.prepare(
-        "UPDATE links SET scans = scans + 1 WHERE code = ?1 RETURNING target",
+        "SELECT target FROM links WHERE code = ?1",
       )
         .bind(code)
         .first<{ target: string }>();
       if (!result) return new Response("QR bağlantısı bulunamadı.", { status: 404 });
+      // A failed analytics write must never prevent a printed QR from redirecting.
+      context.waitUntil(
+        env.LINKS.prepare("UPDATE links SET scans = scans + 1 WHERE code = ?1")
+          .bind(code)
+          .run()
+          .catch((error: unknown) => console.error("Scan counter update failed", error)),
+      );
       return new Response(null, {
         status: 302,
         headers: {

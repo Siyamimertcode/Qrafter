@@ -11,15 +11,15 @@ Qrafter is a local-first QR studio for Windows. Static QR codes work offline and
 - Dynamic QR payloads use an HTTP 302 service endpoint. The destination can change after printing, and the service records redirect request counts.
 - Dynamic edit credentials are scoped to one link and stored using Windows Credential Manager.
 
-Dynamic links and scan analytics need the redirect service to be deployed once by the Qrafter operator. Ordinary Qrafter users will not need GitHub, a provider token, or a hosting account. The service has not been deployed from this checkout yet, so dynamic links are not enabled in a newly installed build until `QRAFTER_REDIRECT_URL` is configured at build time.
+The public Qrafter build includes the live redirect service at `https://qrafter-redirect.siyamimerta.workers.dev`. Ordinary users do not need GitHub, a provider token, or a hosting account. Other operators can deploy their own service and configure its address when building the desktop app.
 
 ## Download
 
-Download the [Qrafter 0.4.0 Windows installer](apps/desktop/releases/Qrafter_0.4.0_x64-setup.exe). This build includes the new interface and static QR features. The Qrafter hosted redirect service is not deployed yet, so dynamic QR creation and analytics remain unavailable in this installer. A service-configured installer must be built after one-time operator deployment. The installer is unsigned; Windows may show a publisher warning. The app needs WebView2.
+Download the [Qrafter 0.5.0 Windows installer](apps/desktop/releases/Qrafter_0.5.0_x64-setup.exe). This build supports static and dynamic QR creation, link updates and scan counts without any account setup. The installer is unsigned; Windows may show a publisher warning. The app needs WebView2.
 
 ## Dynamic service
 
-The Worker uses Cloudflare Workers and D1. Its `/r/:code` endpoint increments a total request counter and responds with an HTTP 302 to the current destination. That puts the destination in the browser address bar immediately after scanning, without a GitHub or Cloudflare landing page. Counts are redirect requests, not verified unique people: camera previews, link-preview bots, and other automated requests may also count.
+The Worker uses Cloudflare Workers and D1. Its `/r/:code` endpoint responds with an HTTP 302 to the current destination and updates a total request counter in the background. That puts the destination in the browser address bar immediately after scanning, without a landing page. A QR camera preview can still display the `workers.dev` address before opening it. Counts are redirect requests, not verified unique people: camera previews, link-preview bots, and other automated requests may also count.
 
 The desktop app creates an unguessable edit token for each new link. The server stores only its HMAC digest; the token stays in Windows Credential Manager. Anonymous creation is limited to ten links per IP address per day. To enforce the limit without retaining raw IP addresses, the Worker stores a daily HMAC digest using a deployment secret.
 

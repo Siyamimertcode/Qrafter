@@ -707,6 +707,23 @@ fn check_publication(s: State<'_, Database>, id: String) -> Result<bool> {
     if REDIRECT_SERVICE_URL
         .is_some_and(|service| payload.starts_with(service.trim_end_matches('/')))
     {
+        let code: String = db(&s)?
+            .query_row("SELECT short_code FROM qr_codes WHERE id=?1", [&id], |r| {
+                r.get(0)
+            })
+            .map_err(err)?;
+        let token = link_credential(&code)?
+            .get_password()
+            .map_err(|_| "Bu dinamik QR için yönetim anahtarı bulunamadı.".to_string())?;
+        worker_api(
+            Method::GET,
+            &format!("/api/links/{code}/analytics"),
+            Some(&token),
+            None,
+        )?;
+        db(&s)?
+            .execute("UPDATE qr_codes SET status='published' WHERE id=?1", [&id])
+            .map_err(err)?;
         return Ok(true);
     }
     let response = client()?.get(payload).send().map_err(err)?;

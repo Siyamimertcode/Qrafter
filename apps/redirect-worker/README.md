@@ -15,7 +15,7 @@ The operator needs a free Cloudflare account and must sign in once. Do not put C
 7. Open the generated `https://qrafter-redirect.<account-subdomain>.workers.dev/health` URL and confirm it returns `{"status":"ok"}`.
 8. Build the Windows application with the Worker origin configured, for example in PowerShell: `$env:QRAFTER_REDIRECT_URL = 'https://qrafter-redirect.<account-subdomain>.workers.dev'; npm run tauri build` from `apps/desktop`.
 
-The `workers.dev` endpoint is suitable for prototyping and hobby use. Cloudflare recommends a custom domain for business-critical use. A custom domain may have a registration cost, and no provider can guarantee free service forever. Avoid announcing the app as an unlimited, perpetual dynamic QR hosting service.
+The public Qrafter service currently runs at `https://qrafter-redirect.siyamimerta.workers.dev`. The `workers.dev` endpoint is suitable for prototyping and hobby use. Cloudflare recommends a custom domain for business-critical use. A custom domain may have a registration cost, and no provider can guarantee free service forever. Avoid announcing the app as an unlimited, perpetual dynamic QR hosting service.
 
 ## API
 
@@ -23,7 +23,7 @@ The `workers.dev` endpoint is suitable for prototyping and hobby use. Cloudflare
 - `PUT /api/links/:code` with `Authorization: Bearer <editToken>` changes the destination.
 - `GET /api/links/:code/analytics` with the same authorization returns aggregate redirect count and creation time.
 - `DELETE /api/links/:code` permanently removes the remote link.
-- `GET` and `HEAD /r/:code` update the total request counter and return HTTP 302.
+- `GET` and `HEAD /r/:code` return HTTP 302 and update the total request counter in the background. Counter write failures do not block redirects.
 
 The Worker never renders a branded interstitial, so the browser goes straight to the destination after resolving the QR. Scan totals measure HTTP redirect requests; they are not unique-human counts, and preview bots or automated scanners can contribute. Keyed daily rate-limit digests are automatically deleted after seven days.
 
